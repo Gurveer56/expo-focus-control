@@ -8,7 +8,6 @@ jsconfig.json
 
 # Xcode
 #
-build/
 *.pbxuser
 !default.pbxuser
 *.mode1v3
@@ -49,10 +48,32 @@ example/vendor/
 # node.js
 #
 node_modules/
-npm-debug.log
-yarn-debug.log
-yarn-error.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
 
-# Expo
-.expo/*
-/example
+# Expo & generated native projects (CNG / prebuild)
+.expo/
+dist/
+web-build/
+/example/android/
+/example/ios/
+/example/vendor/
+
+# Build artifacts & TypeScript cache
+*.tsbuildinfo
+
+# Native build binaries, secrets, and signing keys
+*.apk
+*.aab
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+.env
+.env*.local
