@@ -48,11 +48,46 @@ object FocusOverlayManager {
   @Volatile
   private var currentlyDisplayedPackage: String? = null
 
+  @Volatile
+  private var suppressedPackage: String? = null
+
+  @Volatile
+  private var suppressUntilElapsedMs: Long = 0L
+
   fun isOverlayShowing(): Boolean {
     return currentOverlayView != null
   }
 
+  fun suppressReopenForPackage(packageName: String, durationMs: Long = 1800L) {
+    suppressedPackage = packageName
+    suppressUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + durationMs
+    Log.d(TAG, "Suppressing overlay reopen for $packageName (${durationMs}ms)")
+  }
+
+  fun shortenReopenSuppression(delayMs: Long = 350L) {
+    if (suppressedPackage == null) return
+    val target = android.os.SystemClock.elapsedRealtime() + delayMs
+    if (target < suppressUntilElapsedMs) {
+      suppressUntilElapsedMs = target
+    }
+  }
+
+  fun isPackageReopenSuppressed(packageName: String): Boolean {
+    val pkg = suppressedPackage ?: return false
+    if (pkg != packageName) return false
+    if (android.os.SystemClock.elapsedRealtime() <= suppressUntilElapsedMs) {
+      return true
+    }
+    suppressedPackage = null
+    suppressUntilElapsedMs = 0L
+    return false
+  }
+
   fun showOverlay(context: Context, blockedPackage: String) {
+    if (isPackageReopenSuppressed(blockedPackage)) {
+      Log.d(TAG, "Skipping showOverlay: reopen suppressed for $blockedPackage")
+      return
+    }
     val a11yInstance = FocusAccessibilityService.instance
     val targetContext = a11yInstance ?: context
     val canDrawStandard = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -408,9 +443,10 @@ object FocusOverlayManager {
         setTextColor(OverlayConfig.parseColorSafe(config.secondaryButtonTextColor, Color.parseColor("#94A3B8")))
         setBackgroundColor(Color.TRANSPARENT)
         setOnClickListener {
+          suppressReopenForPackage(blockedPackage, 1800L)
           val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
           }
           context.startActivity(homeIntent)
           dismissOverlayInternal("secondary_action_clicked")

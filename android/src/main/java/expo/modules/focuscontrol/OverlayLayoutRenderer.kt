@@ -190,10 +190,20 @@ object OverlayLayoutRenderer {
     block: JSONObject,
     blockedPackage: String,
     templateVars: Map<String, String>
-  ): View {
+  ): View? {
     val rawText = block.optString("text", "Continue")
     val text = substituteVariables(rawText, templateVars)
     val action = block.optString("action", "close").lowercase()
+
+    if (action == "emergency") {
+      val emergencyConfig = EmergencyPassConfig.load(context)
+      val emergencyStatus = EmergencyPassManager.getStatus(context, blockedPackage)
+      val remaining = emergencyStatus["remainingPasses"] as? Int ?: 0
+      val isInCooldown = emergencyStatus["isInCooldown"] as? Boolean ?: false
+      if (!emergencyConfig.enabled || !emergencyConfig.showButtonOnOverlay || emergencyConfig.dailyLimit <= 0 || remaining <= 0 || isInCooldown) {
+        return null
+      }
+    }
     val bgColor = parseColorSafe(block.optString("backgroundColor", "#2563EB"), Color.parseColor("#2563EB"))
     val textColor = parseColorSafe(
       block.optString("textColor", block.optString("color", "#FFFFFF")),
@@ -242,9 +252,10 @@ object OverlayLayoutRenderer {
         EmergencyPassManager.activateEmergencyPass(context, blockedPackage)
       }
       "gohome", "home" -> {
+        FocusOverlayManager.suppressReopenForPackage(blockedPackage, 1800L)
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
           addCategory(Intent.CATEGORY_HOME)
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         }
         context.startActivity(homeIntent)
         FocusOverlayManager.dismissOverlay("button_action_go_home")

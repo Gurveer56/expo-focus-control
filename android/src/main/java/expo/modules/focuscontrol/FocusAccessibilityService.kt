@@ -87,9 +87,21 @@ class FocusAccessibilityService : AccessibilityService() {
         return
       }
 
+      if (FocusOverlayManager.isPackageReopenSuppressed(packageName)) {
+        Log.d(TAG, "REOPEN_SUPPRESSED: Ignoring transition event for $packageName")
+        return
+      }
+
       Log.d(TAG, "BLOCKED_PACKAGE_MATCHED: $packageName")
       FocusOverlayManager.showOverlay(this, packageName)
       return
+    }
+
+    val defaultLauncher = FocusBlockingManager.getDefaultLauncherPackage(this)
+    if (defaultLauncher != null && defaultLauncher == packageName &&
+      eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+    ) {
+      FocusOverlayManager.shortenReopenSuppression(350L)
     }
 
     // When an overlay is currently showing, guard against feedback loops:
@@ -107,7 +119,6 @@ class FocusAccessibilityService : AccessibilityService() {
       }
 
       // 3. Check if user navigated to Home Launcher or an allowed third-party app
-      val defaultLauncher = FocusBlockingManager.getDefaultLauncherPackage(this)
       val isHomeLauncher = defaultLauncher != null && defaultLauncher == packageName
       val isKnownAllowedApp = !FocusBlockingManager.isExemptPackage(this, packageName)
 

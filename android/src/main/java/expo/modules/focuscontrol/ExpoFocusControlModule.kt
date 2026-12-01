@@ -1,5 +1,6 @@
 package expo.modules.focuscontrol
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -15,6 +16,9 @@ class ExpoFocusControlModule : Module() {
   private val permissionManager by lazy { PermissionManager(context) }
   private val usageStatsHelper by lazy { UsageStatsManagerHelper(context) }
 
+  @Volatile
+  private var pendingStartVpnAfterPermission: Boolean = false
+
   override fun definition() = ModuleDefinition {
     Name("ExpoFocusControl")
 
@@ -27,6 +31,19 @@ class ExpoFocusControlModule : Module() {
       "onProtectionStatusChanged",
       "onVpnStatusChanged"
     )
+
+    OnActivityResult { _, payload ->
+      if (payload.requestCode == PermissionManager.VPN_PERMISSION_REQUEST_CODE) {
+        val granted = payload.resultCode == Activity.RESULT_OK
+        if (granted && pendingStartVpnAfterPermission) {
+          pendingStartVpnAfterPermission = false
+          FocusVpnManager.startWebsiteBlocking(context)
+        } else {
+          pendingStartVpnAfterPermission = false
+        }
+        sendEvent("onVpnStatusChanged", FocusVpnManager.getWebsiteBlockingStatus(context))
+      }
+    }
 
     // ── Permission Functions ────────────────────────────────────────────
 
@@ -87,7 +104,12 @@ class ExpoFocusControlModule : Module() {
     }
 
     Function("requestVpnPermission") {
-      permissionManager.requestVpnPermission()
+      pendingStartVpnAfterPermission = true
+      val alreadyGranted = permissionManager.requestVpnPermission(appContext.currentActivity)
+      if (alreadyGranted) {
+        pendingStartVpnAfterPermission = false
+      }
+      alreadyGranted
     }
 
     // ── App Blocking APIs ──────────────────────────────────────────────
@@ -206,7 +228,14 @@ class ExpoFocusControlModule : Module() {
     }
 
     Function("startWebsiteBlocking") {
-      FocusVpnManager.startWebsiteBlocking(context)
+      val started = FocusVpnManager.startWebsiteBlocking(context)
+      if (!started) {
+        pendingStartVpnAfterPermission = true
+        permissionManager.requestVpnPermission(appContext.currentActivity)
+      } else {
+        pendingStartVpnAfterPermission = false
+      }
+      started
     }
 
     Function("stopWebsiteBlocking") {

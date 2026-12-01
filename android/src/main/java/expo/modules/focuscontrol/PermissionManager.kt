@@ -1,6 +1,7 @@
 package expo.modules.focuscontrol
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlarmManager
 import android.content.ComponentName
@@ -25,6 +26,7 @@ import android.view.accessibility.AccessibilityManager
 class PermissionManager(private val context: Context) {
 
   companion object {
+    const val VPN_PERMISSION_REQUEST_CODE = 4201
     private const val STATUS_GRANTED = "granted"
     private const val STATUS_DENIED = "denied"
     private const val STATUS_UNAVAILABLE = "unavailable"
@@ -298,11 +300,19 @@ class PermissionManager(private val context: Context) {
     }
   }
 
-  fun requestVpnPermission(): Boolean {
-    val prepareIntent = VpnService.prepare(context)
+  fun requestVpnPermission(
+    activity: Activity? = null,
+    requestCode: Int = VPN_PERMISSION_REQUEST_CODE
+  ): Boolean {
+    val hostContext = activity ?: context
+    val prepareIntent = VpnService.prepare(hostContext)
     if (prepareIntent != null) {
-      prepareIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      context.startActivity(prepareIntent)
+      if (activity != null) {
+        activity.startActivityForResult(prepareIntent, requestCode)
+      } else {
+        prepareIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(prepareIntent)
+      }
       return false
     }
     return true
